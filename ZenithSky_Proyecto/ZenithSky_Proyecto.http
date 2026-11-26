@@ -1,12 +1,38 @@
 @ZenithSky_Proyecto_HostAddress = http://localhost:5058
 
-GET {{ZenithSky_Proyecto_HostAddress}}/weatherforecast/
-Accept: application/json
-
-# 1. AIRPORT TYPES (catalogo)
+################################################################
+# ZENITHSKY - PRUEBAS DE LA API
+#
+# Base de datos: ZenithSky_Proyecto_2 (script ZenithSky.sql).
+# Ids de los datos de ejemplo:
+#   airports 1-5 (1=SJO, 2=LIR, 3=LAX, 4=MAD, 5=JFK)
+#   airlines 1-3 (1=ZS, 2=AA, 3=IB)
+#   airplane_types 1-4 (1=B737-800, 2=A320, 3=E190, 4=A321)
+#   airplanes 1-6
+#
+# Las secciones 2, 3 y 4 crean un aeropuerto (PTY), una aerolinea (CM) y
+# un avion de prueba; la seccion 6 los borra. Si una corrida se corta a
+# la mitad, limpia manualmente en SSMS antes de repetir:
+#
+#   USE ZenithSky_Proyecto_2;
+#   DELETE FROM airplane WHERE airline_id IN (SELECT airline_id FROM airline WHERE iata = 'CM');
+#   DELETE FROM airline WHERE iata = 'CM';
+#   DELETE FROM airport WHERE iata = 'PTY';
 ################################################################
 
-### GET /api/airplane-types
+################################################################
+# 0. PRUEBA DE CONEXION A LA BASE DE DATOS
+################################################################
+
+### GET /api/airports -> 200 con 5 aeropuertos (si falla, revisa la cadena de conexion)
+GET {{ZenithSky_Proyecto_HostAddress}}/api/airports
+Accept: application/json
+
+################################################################
+# 1. AIRPLANE TYPES (catalogo)
+################################################################
+
+### GET /api/airplane-types -> 200 con 4 tipos (type_id, identifier, description)
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airplane-types
 Accept: application/json
 
@@ -14,23 +40,23 @@ Accept: application/json
 # 2. AIRPORTS
 ################################################################
 
-### GET /api/airports (todos)
-GET {{ZenithSky_Proyecto_HostAddress}}/api/airports
-Accept: application/json
-
-### GET /api/airports?search= (por nombre, IATA o ICAO)
+### GET /api/airports?search=SJO (por IATA) -> 200, 1 resultado
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airports?search=SJO
 Accept: application/json
 
-###
+### GET /api/airports?search=Madrid (por nombre) -> 200, MAD
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airports?search=Madrid
 Accept: application/json
 
-###
+### GET /api/airports?search=KJFK (por ICAO) -> 200, JFK
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airports?search=KJFK
 Accept: application/json
 
-### GET /api/airports/{id}
+### GET /api/airports?search=zzzzzz (sin coincidencias) -> 200 con lista vacia []
+GET {{ZenithSky_Proyecto_HostAddress}}/api/airports?search=zzzzzz
+Accept: application/json
+
+### GET /api/airports/{id} -> 200
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airports/1
 Accept: application/json
 
@@ -38,7 +64,7 @@ Accept: application/json
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airports/999
 Accept: application/json
 
-### POST /api/airports -> 201
+### POST /api/airports -> 201 (crea PTY)
 # @name createAirport
 POST {{ZenithSky_Proyecto_HostAddress}}/api/airports
 Content-Type: application/json
@@ -49,11 +75,12 @@ Content-Type: application/json
   "name": "Aeropuerto Internacional de Tocumen"
 }
 
-###
-@newAirportId = {{createAirport.response.body.$.airport_id}}
+### GET del aeropuerto recien creado -> 200
+GET {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{createAirport.response.body.$.airport_id}}
+Accept: application/json
 
-### PUT /api/airports/{id} -> 200
-PUT {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{newAirportId}}
+### PUT /api/airports/{id} -> 200 (cambia el nombre; mismos IATA/ICAO no cuentan como duplicado)
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{createAirport.response.body.$.airport_id}}
 Content-Type: application/json
 
 {
@@ -62,7 +89,47 @@ Content-Type: application/json
   "name": "Tocumen International Airport"
 }
 
-### POST IATA duplicado -> 409
+### PUT en minusculas -> 200 y la respuesta trae iata "PTY" e icao "MPTO" en mayusculas
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{createAirport.response.body.$.airport_id}}
+Content-Type: application/json
+
+{
+  "iata": "pty",
+  "icao": "mpto",
+  "name": "Tocumen International Airport"
+}
+
+### PUT con IATA de otro aeropuerto (SJO) -> 409
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{createAirport.response.body.$.airport_id}}
+Content-Type: application/json
+
+{
+  "iata": "SJO",
+  "icao": "MPTO",
+  "name": "Tocumen International Airport"
+}
+
+### PUT con ICAO de otro aeropuerto (MROC) -> 409
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{createAirport.response.body.$.airport_id}}
+Content-Type: application/json
+
+{
+  "iata": "PTY",
+  "icao": "MROC",
+  "name": "Tocumen International Airport"
+}
+
+### PUT inexistente -> 404
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airports/999
+Content-Type: application/json
+
+{
+  "iata": "QQQ",
+  "icao": "QQQQ",
+  "name": "No existe"
+}
+
+### POST IATA duplicado (SJO) -> 409
 POST {{ZenithSky_Proyecto_HostAddress}}/api/airports
 Content-Type: application/json
 
@@ -72,7 +139,7 @@ Content-Type: application/json
   "name": "Duplicado por IATA"
 }
 
-### POST ICAO duplicado -> 409
+### POST ICAO duplicado (MROC) -> 409
 POST {{ZenithSky_Proyecto_HostAddress}}/api/airports
 Content-Type: application/json
 
@@ -92,6 +159,16 @@ Content-Type: application/json
   "name": "IATA invalido"
 }
 
+### POST IATA con numeros -> 400
+POST {{ZenithSky_Proyecto_HostAddress}}/api/airports
+Content-Type: application/json
+
+{
+  "iata": "A1B",
+  "icao": "ABCD",
+  "name": "IATA con numero"
+}
+
 ### POST ICAO de 5 letras y sin nombre -> 400
 POST {{ZenithSky_Proyecto_HostAddress}}/api/airports
 Content-Type: application/json
@@ -101,28 +178,21 @@ Content-Type: application/json
   "icao": "ABCDE"
 }
 
-### PUT inexistente -> 404
-PUT {{ZenithSky_Proyecto_HostAddress}}/api/airports/999
+### POST con cuerpo vacio {} (campos obligatorios) -> 400
+POST {{ZenithSky_Proyecto_HostAddress}}/api/airports
 Content-Type: application/json
 
-{
-  "iata": "QQQ",
-  "icao": "QQQQ",
-  "name": "No existe"
-}
-
-### DELETE aeropuerto que es base de una aerolinea (SJO) -> 409
-DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airports/1
+{}
 
 ################################################################
 # 3. AIRLINES
 ################################################################
 
-### GET /api/airlines (incluye base_airport_info)
+### GET /api/airlines -> 200, cada aerolinea con base_airport_info
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airlines
 Accept: application/json
 
-### GET /api/airlines/{id}
+### GET /api/airlines/{id} -> 200 con aeropuerto base (nombre e IATA)
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airlines/1
 Accept: application/json
 
@@ -130,7 +200,7 @@ Accept: application/json
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airlines/999
 Accept: application/json
 
-### POST /api/airlines (base = aeropuerto recien creado) -> 201
+### POST /api/airlines -> 201 (base = aeropuerto PTY recien creado)
 # @name createAirline
 POST {{ZenithSky_Proyecto_HostAddress}}/api/airlines
 Content-Type: application/json
@@ -138,20 +208,61 @@ Content-Type: application/json
 {
   "iata": "CM",
   "airlinename": "Copa Airlines",
-  "base_airport": {{newAirportId}}
+  "base_airport": {{createAirport.response.body.$.airport_id}}
 }
 
-###
-@newAirlineId = {{createAirline.response.body.$.airline_id}}
+### GET de la aerolinea recien creada -> 200, base_airport_info = PTY
+GET {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{createAirline.response.body.$.airline_id}}
+Accept: application/json
 
 ### PUT /api/airlines/{id} -> 200
-PUT {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{newAirlineId}}
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{createAirline.response.body.$.airline_id}}
 Content-Type: application/json
 
 {
   "iata": "CM",
   "airlinename": "Copa Airlines Panama",
-  "base_airport": {{newAirportId}}
+  "base_airport": {{createAirport.response.body.$.airport_id}}
+}
+
+### PUT cambiando el aeropuerto base a LIR (id 2) -> 200
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{createAirline.response.body.$.airline_id}}
+Content-Type: application/json
+
+{
+  "iata": "CM",
+  "airlinename": "Copa Airlines Panama",
+  "base_airport": 2
+}
+
+### PUT devolviendo el aeropuerto base a PTY -> 200
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{createAirline.response.body.$.airline_id}}
+Content-Type: application/json
+
+{
+  "iata": "CM",
+  "airlinename": "Copa Airlines Panama",
+  "base_airport": {{createAirport.response.body.$.airport_id}}
+}
+
+### PUT con aeropuerto base inexistente -> 400
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{createAirline.response.body.$.airline_id}}
+Content-Type: application/json
+
+{
+  "iata": "CM",
+  "airlinename": "Copa Airlines Panama",
+  "base_airport": 999
+}
+
+### PUT inexistente -> 404
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airlines/999
+Content-Type: application/json
+
+{
+  "iata": "XX",
+  "airlinename": "No existe",
+  "base_airport": 1
 }
 
 ### POST con aeropuerto base inexistente -> 400
@@ -174,30 +285,39 @@ Content-Type: application/json
   "base_airport": 1
 }
 
-### DELETE aerolinea con aviones asignados (ZS) -> 409
-DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airlines/1
+### POST sin nombre y sin aeropuerto base -> 400
+POST {{ZenithSky_Proyecto_HostAddress}}/api/airlines
+Content-Type: application/json
+
+{
+  "iata": "XX"
+}
 
 ################################################################
 # 4. AIRPLANES
 ################################################################
 
-### GET /api/airplanes (con nombre de aerolinea y tipo)
+### GET /api/airplanes -> 200 con airline_name y type_identifier/type_description
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airplanes
 Accept: application/json
 
-### GET /api/airplanes?typeId=
+### GET /api/airplanes?typeId=1 -> 200 (solo B737-800: 2 aviones)
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airplanes?typeId=1
 Accept: application/json
 
-### GET /api/airplanes?airlineId=
+### GET /api/airplanes?airlineId=1 -> 200 (solo ZenithSky: 3 aviones)
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airplanes?airlineId=1
 Accept: application/json
 
-### GET /api/airplanes?typeId=&airlineId= (ambos filtros)
+### GET /api/airplanes?typeId=2&airlineId=1 -> 200 (A320 de ZenithSky: 1 avion)
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airplanes?typeId=2&airlineId=1
 Accept: application/json
 
-### GET /api/airplanes/{id}
+### GET /api/airplanes?typeId=999 -> 200 con lista vacia []
+GET {{ZenithSky_Proyecto_HostAddress}}/api/airplanes?typeId=999
+Accept: application/json
+
+### GET /api/airplanes/{id} -> 200
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/1
 Accept: application/json
 
@@ -205,7 +325,7 @@ Accept: application/json
 GET {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/999
 Accept: application/json
 
-### POST /api/airplanes (aerolinea recien creada) -> 201
+### POST /api/airplanes -> 201 (aerolinea CM recien creada)
 # @name createAirplane
 POST {{ZenithSky_Proyecto_HostAddress}}/api/airplanes
 Content-Type: application/json
@@ -213,20 +333,51 @@ Content-Type: application/json
 {
   "capacity": 150,
   "type_id": 1,
-  "airline_id": {{newAirlineId}}
+  "airline_id": {{createAirline.response.body.$.airline_id}}
 }
 
-###
-@newAirplaneId = {{createAirplane.response.body.$.airplane_id}}
+### GET /api/airplanes?airlineId= de la aerolinea de prueba -> 200 con 1 avion
+GET {{ZenithSky_Proyecto_HostAddress}}/api/airplanes?airlineId={{createAirline.response.body.$.airline_id}}
+Accept: application/json
 
-### PUT /api/airplanes/{id} -> 200
-PUT {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/{{newAirplaneId}}
+### PUT /api/airplanes/{id} -> 200 (cambia capacidad y tipo)
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/{{createAirplane.response.body.$.airplane_id}}
 Content-Type: application/json
 
 {
   "capacity": 160,
   "type_id": 2,
-  "airline_id": {{newAirlineId}}
+  "airline_id": {{createAirline.response.body.$.airline_id}}
+}
+
+### PUT inexistente -> 404
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/999
+Content-Type: application/json
+
+{
+  "capacity": 100,
+  "type_id": 1,
+  "airline_id": 1
+}
+
+### PUT con capacity negativa -> 400
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/{{createAirplane.response.body.$.airplane_id}}
+Content-Type: application/json
+
+{
+  "capacity": -5,
+  "type_id": 2,
+  "airline_id": {{createAirline.response.body.$.airline_id}}
+}
+
+### PUT con tipo de avion inexistente -> 400
+PUT {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/{{createAirplane.response.body.$.airplane_id}}
+Content-Type: application/json
+
+{
+  "capacity": 160,
+  "type_id": 999,
+  "airline_id": {{createAirline.response.body.$.airline_id}}
 }
 
 ### POST capacity = 0 -> 400
@@ -259,24 +410,50 @@ Content-Type: application/json
   "airline_id": 999
 }
 
+### POST con cuerpo vacio {} -> 400
+POST {{ZenithSky_Proyecto_HostAddress}}/api/airplanes
+Content-Type: application/json
+
+{}
+
 ################################################################
-# 5. LIMPIEZA (orden importante por las reglas de integridad)
+# 5. REGLAS DE INTEGRIDAD (todas deben responder 409)
 ################################################################
 
-### DELETE aeropuerto de prueba mientras su aerolinea existe -> 409
-DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{newAirportId}}
+### DELETE aeropuerto base de una aerolinea (SJO, base de ZS) -> 409
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airports/1
 
-### DELETE aerolinea de prueba mientras tiene un avion -> 409
-DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{newAirlineId}}
+### DELETE aeropuerto PTY, base de la aerolinea CM de prueba -> 409
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{createAirport.response.body.$.airport_id}}
+
+### DELETE aerolinea con aviones (ZS) -> 409
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airlines/1
+
+### DELETE aerolinea CM de prueba mientras tiene un avion -> 409
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{createAirline.response.body.$.airline_id}}
+
+################################################################
+# 6. LIMPIEZA (el orden importa por las reglas de integridad)
+################################################################
 
 ### DELETE avion de prueba -> 204
-DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/{{newAirplaneId}}
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/{{createAirplane.response.body.$.airplane_id}}
 
-### DELETE avion inexistente -> 404
-DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/{{newAirplaneId}}
+### DELETE del mismo avion otra vez -> 404
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airplanes/{{createAirplane.response.body.$.airplane_id}}
 
 ### DELETE aerolinea de prueba (ya sin aviones) -> 204
-DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{newAirlineId}}
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{createAirline.response.body.$.airline_id}}
+
+### DELETE de la misma aerolinea otra vez -> 404
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airlines/{{createAirline.response.body.$.airline_id}}
 
 ### DELETE aeropuerto de prueba (ya sin aerolineas) -> 204
-DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{newAirportId}}
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{createAirport.response.body.$.airport_id}}
+
+### DELETE del mismo aeropuerto otra vez -> 404
+DELETE {{ZenithSky_Proyecto_HostAddress}}/api/airports/{{createAirport.response.body.$.airport_id}}
+
+### GET final de aeropuertos -> 200 con los 5 originales (la base quedo como al inicio)
+GET {{ZenithSky_Proyecto_HostAddress}}/api/airports
+Accept: application/json
